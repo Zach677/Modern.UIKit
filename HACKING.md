@@ -13,7 +13,10 @@ request.
 - When the contribution flow changes, keep `CONTRIBUTING.md` and
   `AI_POLICY.md` aligned.
 - Generated apps start without CI, because private repos pay for macOS runner
-  minutes. This repository has no CI either; run `mise check` locally.
+  minutes. This public repository runs CI in `.github/workflows/ci.yml`
+  (`test-tooling`, root `mise check`, and a `--mac-catalyst --author` app's
+  Debug check plus Release `build-catalyst` and `build-device`). Still run
+  `mise check` locally before each commit.
 - Run `mise test-tooling` after you change `template/Scripts/` or the skill
   scripts. Their tests live in `Tests/Scripts/` and
   `skills/uikit-starter/tests/`.

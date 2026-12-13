@@ -7,7 +7,7 @@
 # `CONFIGURATION=Release mise build` or `SIMULATOR_ID=<udid> mise test`.
 
 [tools]
-swiftformat = "0.63.1"
+swiftformat = "0.64.8"
 xcbeautify = "3.2.1"
 
 [task_config]
@@ -68,7 +68,7 @@ run = [{ task = "test-core" }, { task = "test-app" }]
 
 [tasks.test-core]
 description = "Run Core package tests on macOS with swift test"
-run = "swift test --package-path Packages/Core --quiet"
+run = "TZ=UTC swift test --package-path Packages/Core"
 
 [tasks.test-app]
 description = "Run hosted app tests on an iOS Simulator"

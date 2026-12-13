@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a bug in the Modern.UIKit template or uikit-starter generator
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search open and closed issues first. Modern.UIKit creates new apps only; it does not migrate existing repositories.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: Commands run, flags passed, and minimal steps to trigger the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      placeholder: Include exact error messages or command output.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Xcode and macOS versions
+      placeholder: "e.g. Xcode 26.0, macOS 26.0"
+    validations:
+      required: true
+  - type: input
+    id: ai_disclosure
+    attributes:
+      label: AI usage disclosure
+      description: State any AI tool used to draft this report, or write "None" (see AI_POLICY.md).
+      placeholder: "None"
+    validations:
+      required: true
+  - type: checkboxes
+    id: human_review
+    attributes:
+      label: Verification
+      options:
+        - label: I reviewed and edited this report myself (no unedited AI output).
+          required: true

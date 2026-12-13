@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest an improvement to the template or uikit-starter generator
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem you want to solve. A clear problem is more useful than a finished design.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      placeholder: What workflow or project need does the current template miss?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed direction (optional)
+      placeholder: Any ideas, tradeoffs, or constraints to consider.
+    validations:
+      required: false
+  - type: input
+    id: ai_disclosure
+    attributes:
+      label: AI usage disclosure
+      description: State any AI tool used to draft this request, or write "None" (see AI_POLICY.md).
+      placeholder: "None"
+    validations:
+      required: true
+  - type: checkboxes
+    id: human_review
+    attributes:
+      label: Verification
+      options:
+        - label: I reviewed and edited this request myself (no unedited AI output).
+          required: true

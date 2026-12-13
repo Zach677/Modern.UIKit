@@ -3,6 +3,7 @@
 // App identity. A new project changes only these values.
 APP_DISPLAY_NAME = Modern.UIKit
 APP_BUNDLE_IDENTIFIER = com.example.modernuikit
+// Put local team or bundle ID overrides in untracked Configuration/Developer.xcconfig.
 DEVELOPMENT_TEAM =
 
 // Platforms. Use TARGETED_DEVICE_FAMILY = 1,2 for iPhone and iPad.

@@ -32,17 +32,18 @@ python3 skills/uikit-starter/scripts/create_project.py \
 
 - UIKit scene lifecycle through `@main AppDelegate` and `SceneDelegate`. No storyboards; the launch screen uses the `UILaunchScreen` key.
 - iOS 26, Swift 6 with `MainActor` default isolation.
-- iPhone only by default. Pass `--ipad` or `--mac-catalyst` when you create the app, or change `TARGETED_DEVICE_FAMILY` and `SUPPORTS_MACCATALYST` in `Base.xcconfig`. Mac Catalyst needs iPad.
-- `Packages/Core` local package for UI-free logic, tested with `swift test` on macOS.
-- Hosted Swift Testing target, shared test plan, and an Xcode workspace.
-- Shared xcconfig files for identity, signing, and version.
-- String catalog with `en` and `zh-Hans`, and a validator for missing or stale keys.
+- iPhone only by default. Pass `--ipad` or `--mac-catalyst` (with optional `--app-category`, default `public.app-category.utilities`) when you create the app, or change `TARGETED_DEVICE_FAMILY`, `SUPPORTS_MACCATALYST`, and `APP_CATEGORY` in `Base.xcconfig`. Mac Catalyst needs iPad.
+- `Packages/Core` local package for UI-free logic, tested with `swift test` on macOS (`TZ=UTC`).
+- Hosted Swift Testing target, shared test plan (`en`/`US`, `TZ=UTC`, random order, `-testing`), and an Xcode workspace.
+- Shared xcconfig files for identity, signing, and version, plus a minimal `PrivacyInfo.xcprivacy` manifest.
+- Optional `--author` (with optional `--timezone`, default `UTC`) installs a multi-contributor `.githooks/pre-commit` hook that adds headers only to newly added Swift files without editing `.swiftformat`.
+- String catalog with `en` and `zh-Hans`, `STRING_CATALOG_GENERATE_SYMBOLS = NO`, and validators for `Localizable`, `InfoPlist`, and `AppShortcuts` catalogs.
 
 ## Requirements
 
 - Xcode with the iOS 26 SDK or later
 - `mise`
-- `gh` to create the GitHub repository; run `mise install` in `template/` or in the app for the pinned SwiftFormat and xcbeautify
+- `gh` to create the GitHub repository; run `mise install` in `template/` or in the app for the pinned SwiftFormat (`0.64.8`) and xcbeautify (`3.2.1`)
 
 ## Development
 

@@ -12,6 +12,8 @@ import tempfile
 from pathlib import Path
 
 DEFAULT_TEMPLATE_REPO = "Zach677/Modern.UIKit"
+DEFAULT_APP_CATEGORY = "public.app-category.utilities"
+DEFAULT_TIMEZONE = "UTC"
 ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
 MAC_CATALYST_ENTITLEMENTS = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -63,7 +65,43 @@ def set_xcconfig_value(path: Path, key: str, value: str) -> None:
     path.write_text(pattern.sub(lambda _: f"{key} = {value}".rstrip(), text, count=1), encoding="utf-8")
 
 
-def configure_mac_catalyst(repo_root: Path) -> None:
+def validate_app_category(app_category: str) -> str:
+    if not app_category.strip() or any(ch in app_category for ch in ("\n", "\r")):
+        raise SystemExit(f"Invalid --app-category value: {app_category!r}")
+    return app_category.strip()
+
+
+def validate_author(author: str) -> str:
+    if not author.strip() or any(ch in author for ch in ("\n", "\r", "\\", "{", "}")):
+        raise SystemExit(f"Invalid --author value: {author!r}")
+    return author.strip()
+
+
+def validate_timezone(timezone: str) -> str:
+    if not timezone.strip() or any(ch in timezone for ch in ("\n", "\r", "\\", '"', "{", "}")):
+        raise SystemExit(f"Invalid --timezone value: {timezone!r}")
+    return timezone.strip()
+
+
+def shell_single_quote(value: str) -> str:
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def configure_mac_catalyst(repo_root: Path, app_category: str = DEFAULT_APP_CATEGORY) -> None:
+    app_category = validate_app_category(app_category)
+
+    base = repo_root / "Configuration" / "Base.xcconfig"
+    base_text = base.read_text(encoding="utf-8")
+    catalyst_line = "SUPPORTS_MACCATALYST = YES\n"
+    if catalyst_line not in base_text:
+        raise SystemExit(f"SUPPORTS_MACCATALYST = YES not found in {base}")
+    category_block = (
+        f"{catalyst_line}"
+        "// Mac Catalyst Release builds require an App Store category.\n"
+        f"APP_CATEGORY = {app_category}\n"
+    )
+    base.write_text(base_text.replace(catalyst_line, category_block, 1), encoding="utf-8")
+
     entitlements = repo_root / "App" / "Resources" / "MacCatalyst.entitlements"
     entitlements.write_text(MAC_CATALYST_ENTITLEMENTS, encoding="utf-8")
 
@@ -72,6 +110,7 @@ def configure_mac_catalyst(repo_root: Path) -> None:
     anchor = (
         "\t\t\t\tASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;\n"
         "\t\t\t\tINFOPLIST_FILE = App/Resources/Info.plist;\n"
+        '\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = "$(APP_DISPLAY_NAME)";\n'
     )
     if text.count(anchor) != 2:
         raise SystemExit(f"Expected 2 App build configurations in {pbxproj}, found {text.count(anchor)}")
@@ -80,36 +119,31 @@ def configure_mac_catalyst(repo_root: Path) -> None:
         '\t\t\t\t"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/Resources/MacCatalyst.entitlements;\n'
         '\t\t\t\t"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;\n'
         "\t\t\t\tINFOPLIST_FILE = App/Resources/Info.plist;\n"
+        '\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = "$(APP_DISPLAY_NAME)";\n'
+        '\t\t\t\tINFOPLIST_KEY_LSApplicationCategoryType = "$(APP_CATEGORY)";\n'
     )
     pbxproj.write_text(text.replace(anchor, replacement), encoding="utf-8")
 
 
-def validate_author(author: str) -> None:
-    if any(ch in author for ch in ("\n", "\r", "\\", "{", "}")):
-        raise SystemExit(f"Invalid --author value: {author!r}")
+def configure_file_headers(
+    repo_root: Path,
+    workspace_name: str,
+    author: str,
+    timezone: str = DEFAULT_TIMEZONE,
+) -> None:
+    author = validate_author(author)
+    timezone = validate_timezone(timezone)
 
-
-def escape_swiftformat_quoted(value: str) -> str:
-    return value.replace('"', '\\"')
-
-
-def configure_file_headers(repo_root: Path, workspace_name: str, author: str) -> None:
-    validate_author(author)
-
-    escaped_workspace = escape_swiftformat_quoted(workspace_name)
-    escaped_author = escape_swiftformat_quoted(author)
-    swiftformat = repo_root / ".swiftformat"
-    swiftformat_text = swiftformat.read_text(encoding="utf-8").rstrip("\n")
-    swiftformat.write_text(
-        f"{swiftformat_text}\n"
-        f'--header "\\n {{file}}\\n {escaped_workspace}\\n\\n Created by {escaped_author} on {{created}}.\\n"\n'
-        "--date-format yyyy/MM/dd\n",
-        encoding="utf-8",
+    template_hook = (ASSETS_DIR / "pre-commit").read_text(encoding="utf-8")
+    rendered_hook = (
+        template_hook.replace("__PROJECT_NAME__", shell_single_quote(workspace_name))
+        .replace("__DEFAULT_AUTHOR__", shell_single_quote(author))
+        .replace("__HEADER_TIMEZONE__", shell_single_quote(timezone))
     )
-
     hook = repo_root / ".githooks" / "pre-commit"
     hook.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ASSETS_DIR / "pre-commit", hook)
+    hook.write_text(rendered_hook, encoding="utf-8")
+    hook.chmod(0o755)
 
     mise_path = repo_root / "mise.toml"
     mise_text = mise_path.read_text(encoding="utf-8")
@@ -128,12 +162,12 @@ def configure_file_headers(repo_root: Path, workspace_name: str, author: str) ->
     old_install = "Run `mise install` once to get the pinned SwiftFormat and xcbeautify."
     new_install = (
         "Run `mise install` once to get the pinned SwiftFormat and xcbeautify, "
-        "and `mise hooks` once so the pre-commit hook adds the Swift file header "
-        "(`.swiftformat`) to staged Swift files."
+        "and `mise hooks` once so `.githooks/pre-commit` adds the Swift file header "
+        "to newly added staged Swift files."
     )
     old_format_row = "| `mise format` / `mise format-lint` |"
     new_format_row = (
-        "| `mise hooks` | Enable the repo's Git hooks (`.githooks/pre-commit` adds Swift file headers on commit) |\n"
+        "| `mise hooks` | Enable the repo's Git hooks (`.githooks/pre-commit` adds Swift file headers to newly added Swift files on commit) |\n"
         "| `mise format` / `mise format-lint` |"
     )
     if old_install not in agents_text or old_format_row not in agents_text:
@@ -150,7 +184,9 @@ def configure(
     team: str,
     ipad: bool = False,
     mac_catalyst: bool = False,
+    app_category: str = DEFAULT_APP_CATEGORY,
     author: str = "",
+    timezone: str = DEFAULT_TIMEZONE,
 ) -> None:
     base = repo_root / "Configuration" / "Base.xcconfig"
     set_xcconfig_value(base, "APP_DISPLAY_NAME", display_name)
@@ -161,10 +197,10 @@ def configure(
     set_xcconfig_value(base, "SUPPORTS_MACCATALYST", "YES" if mac_catalyst else "NO")
 
     if mac_catalyst:
-        configure_mac_catalyst(repo_root)
+        configure_mac_catalyst(repo_root, app_category=app_category)
 
     if author:
-        configure_file_headers(repo_root, workspace_name, author)
+        configure_file_headers(repo_root, workspace_name, author, timezone=timezone)
 
     (workspace,) = repo_root.glob("*.xcworkspace")
     workspace.rename(repo_root / f"{workspace_name}.xcworkspace")
@@ -196,12 +232,28 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--mac-catalyst",
         action="store_true",
-        help="Enable Mac Catalyst with App Sandbox entitlements and Hardened Runtime; implies --ipad",
+        help="Enable Mac Catalyst with App Sandbox entitlements, Hardened Runtime, and APP_CATEGORY; implies --ipad",
+    )
+    parser.add_argument(
+        "--app-category",
+        default=None,
+        help=(
+            "App Store category for Mac Catalyst Release builds "
+            f"(default: {DEFAULT_APP_CATEGORY}; requires --mac-catalyst)"
+        ),
     )
     parser.add_argument(
         "--author",
-        default="",
-        help="Author name for Swift file headers and the pre-commit hook (for example @Zach677); omitted by default",
+        default=None,
+        help="Default author name for the Swift file header pre-commit hook (for example @Zach677); omitted by default",
+    )
+    parser.add_argument(
+        "--timezone",
+        default=None,
+        help=(
+            "Time zone passed to SwiftFormat for Swift file header creation dates "
+            f"(default: {DEFAULT_TIMEZONE}; requires --author)"
+        ),
     )
     parser.add_argument("--template-repo", default=DEFAULT_TEMPLATE_REPO, help="GitHub repo to clone template/ from")
     parser.add_argument("--template-dir", help="Local template/ directory to copy instead of cloning --template-repo")
@@ -218,8 +270,25 @@ def main() -> int:
     repo_name = repo_spec.split("/")[-1]
     if not repo_name:
         raise SystemExit(f"Invalid repository name: {args.repo!r}")
-    validate_author(args.author)
-    author = args.author.strip()
+
+    if args.app_category is not None:
+        if not args.mac_catalyst:
+            raise SystemExit("--app-category requires --mac-catalyst")
+        app_category = validate_app_category(args.app_category)
+    else:
+        app_category = DEFAULT_APP_CATEGORY
+
+    if args.author is not None:
+        author = validate_author(args.author)
+    else:
+        author = ""
+    if args.timezone is not None:
+        if not author:
+            raise SystemExit("--timezone requires --author")
+        timezone = validate_timezone(args.timezone)
+    else:
+        timezone = DEFAULT_TIMEZONE
+
     parent_dir = Path(args.parent_dir).expanduser().resolve()
     repo_root = parent_dir / repo_name
     if repo_root.exists():
@@ -251,7 +320,9 @@ def main() -> int:
         team=args.development_team.strip(),
         ipad=args.ipad,
         mac_catalyst=args.mac_catalyst,
+        app_category=app_category,
         author=author,
+        timezone=timezone,
     )
     run(["git", "init", "--quiet"], cwd=repo_root)
     if author:
@@ -263,8 +334,6 @@ def main() -> int:
     if args.verify != "none":
         run(["mise", "trust", "mise.toml"], cwd=repo_root)
         run(["mise", "install"], cwd=repo_root)
-        if author:
-            run(["mise", "run", "format"], cwd=repo_root)
         run(["mise", args.verify], cwd=repo_root)
 
     print(f"Created project at: {repo_root}")

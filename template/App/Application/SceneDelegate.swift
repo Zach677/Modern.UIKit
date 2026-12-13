@@ -8,6 +8,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         willConnectTo _: UISceneSession,
         options _: UIScene.ConnectionOptions
     ) {
+        if CommandLine.arguments.contains("-testing") { return }
         guard let windowScene = scene as? UIWindowScene else { return }
 
         let navigationController = UINavigationController(rootViewController: RootViewController())

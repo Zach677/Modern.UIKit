@@ -23,7 +23,7 @@ if [[ ${SIGN:-} == 1 ]]; then
     signing=(-allowProvisioningUpdates)
 fi
 
-log=$(mktemp -t xcodebuild)
+log=$(mktemp "${TMPDIR:-/tmp}/xcodebuild.XXXXXX")
 trap 'rm -f "$log"' EXIT
 
 beautify() {

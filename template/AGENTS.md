@@ -7,15 +7,15 @@
 - Do not add SwiftUI, `.xib` files, or storyboards unless the user asks. The launch screen comes from the `UILaunchScreen` Info.plist key.
 - Set the app tint with the `AccentColor` asset, not `window.tintColor`.
 - The project, target, and scheme use the fixed name `App`. Do not rename them. The workspace is the only `.xcworkspace` at the repository root, and scripts find it by that rule.
-- `Configuration/Base.xcconfig` owns the app identity (display name, bundle identifier, team), the platforms: `TARGETED_DEVICE_FAMILY` (`1` iPhone, `1,2` iPhone and iPad) and `SUPPORTS_MACCATALYST`, and the Swift and deployment settings that both targets share. Change these there, not in the Xcode project. A value in the Xcode project overrides the xcconfig.
+- `Configuration/Base.xcconfig` owns the app identity (display name, bundle identifier, team), the platforms: `TARGETED_DEVICE_FAMILY` (`1` iPhone, `1,2` iPhone and iPad), `SUPPORTS_MACCATALYST`, and `APP_CATEGORY` (when Mac Catalyst is enabled), and the Swift and deployment settings that both targets share. Change these there, not in the Xcode project. A value in the Xcode project overrides the xcconfig.
 
 ## Layout
 
 - `App/Application/`: lifecycle and app-wide composition only. No feature logic.
 - `App/Interface/<Feature>/`: view controllers, views, and cells for one feature. Move a type to `Interface/Common/` only when two or more features use it.
 - `App/Services/`: side effects such as notifications, camera, and network clients.
-- `App/Resources/`: assets, `Info.plist`, `Localizable.xcstrings`, and other files that ship in the app. Mac Catalyst App Sandbox entitlements (`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`) and `ENABLE_HARDENED_RUNTIME[sdk=macosx*]` belong on the `App` target in the Xcode project, not in `Base.xcconfig`, because `AppTests` also inherits `Base.xcconfig`.
-- `Packages/Core/`: UI-free models and business logic. Do not import UIKit here. Put logic here when it can be tested without UIKit.
+- `App/Resources/`: assets, `Info.plist`, `PrivacyInfo.xcprivacy`, `Localizable.xcstrings`, and other files that ship in the app. Keep `PrivacyInfo.xcprivacy` minimal and declare Required Reason APIs only when the app uses them. Replace the placeholder `AppIcon.appiconset` (or switch to an Icon Composer `AppIcon.icon` and delete `AppIcon.appiconset`; do not keep both) when branding the app. Mac Catalyst settings (`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`, `ENABLE_HARDENED_RUNTIME[sdk=macosx*]`, and `INFOPLIST_KEY_LSApplicationCategoryType = "$(APP_CATEGORY)"`) belong on the `App` target in the Xcode project, not in `Base.xcconfig`, because `AppTests` also inherits `Base.xcconfig`.
+- `Packages/Core/`: UI-free models and business logic. Do not import UIKit here. Put logic here when it can be tested without UIKit. `Core` intentionally stays `nonisolated` by default (no `MainActor` default isolation) while matching `App`'s Swift 6.2 upcoming features and treating warnings as errors. If you add more local packages, keep dependency versions aligned across each package's `Package.resolved` and the workspace.
 - `AppTests/`: hosted tests, one folder per feature, mirroring `App/`.
 - `Configuration/`: xcconfig files. Local overrides go in the untracked `Developer.xcconfig`, `DevelopmentDeveloper.xcconfig`, and `DeveloperRelease.xcconfig`.
 - `Scripts/`: build, simulator, license, and localization scripts. Expose new routine scripts through `mise.toml`.
@@ -46,9 +46,9 @@ Xcode uses file-system synchronized groups. Adding a file to a folder does not n
 
 ## Localization
 
-- All user-facing strings use `String(localized:)`. Keys are natural English sentences, and the `en` value mirrors the key.
+- `STRING_CATALOG_GENERATE_SYMBOLS` is `NO`. Keep using `String(localized:)` (or `LocalizedStringResource` / App Intents APIs) with natural English keys rather than generated string symbols, and keep the `en` value mirroring the key.
 - Keep `en` and `zh-Hans` complete in `App/Resources/Localizable.xcstrings`. Update the catalog in the same change as the code.
-- Run `mise strip-xcstrings`, then `mise validate-xcstrings`. A key built at runtime is invisible to the validator, so also register it as a literal.
+- Run `mise strip-xcstrings`, then `mise validate-xcstrings`. The scripts cover `Localizable.xcstrings`, `InfoPlist.xcstrings`, and `AppShortcuts.xcstrings` (including App Intents strings, `stringSet` phrases, and cross-locale printf and `${param}` placeholder validation). A key built at runtime is invisible to the validator, so also register it as a literal.
 
 ## Build and Test
 
@@ -62,7 +62,7 @@ Always use `mise`. Do not call `xcodebuild` or `swift test` directly. Run `mise 
 | `mise build-device` | Build for a generic iOS device |
 | `mise run-ios` | Build for iOS Simulator, then install and launch on the newest iPhone simulator |
 | `mise test` | `test-core` (`swift test` on macOS) and then `test-app` (hosted tests on a simulator) |
-| `mise test-core` | Core package tests only; use for fast TDD |
+| `mise test-core` | Core package tests only (`TZ=UTC`); use for fast TDD |
 | `mise format` / `mise format-lint` | Format or check Swift sources with SwiftFormat (`.swiftformat`) |
 | `mise package-resolve` | Resolve packages and refresh `OpenSourceLicenses.md` (alias: `scan-license`) |
 | `mise chore` | Strip strings, refresh licenses, format |
@@ -81,8 +81,9 @@ Always use `mise`. Do not call `xcodebuild` or `swift test` directly. Run `mise 
 - Use Swift Testing.
 - Test behavior and state changes, not titles, labels, or layout.
 - Put most tests in `Packages/Core/Tests`. Hosted `AppTests` are for wiring that needs UIKit.
+- `App.xctestplan` runs hosted tests in `en`/`US` with `TZ=UTC`, random execution order, and `-testing` (which short-circuits `SceneDelegate` so hosted tests skip building the root UI). Keep `AppDelegate.init()` free of heavy I/O, because hosted tests still instantiate `AppDelegate`. `mise test-core` also pins `TZ=UTC`.
 - Put shared helpers in `AppTests/TestSupport/` when two or more test files need them.
 
 ## Keep Docs Current
 
-When the directory layout or a workflow changes, update this file in the same change. When a feature collects its second nontrivial convention, add it here as a rule.
+When the directory layout or a workflow changes, update this file in the same change. When a feature collects its second nontrivial convention, add it here as a rule. Record architectural decisions in `docs/DECISIONS.md` or `docs/decisions/`.

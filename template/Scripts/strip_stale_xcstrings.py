@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strip stale keys from Localizable.xcstrings and InfoPlist.xcstrings files and normalize source values."""
+"""Strip stale keys from Localizable, InfoPlist, and AppShortcuts xcstrings files and normalize source values."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ EXCLUDE_DIR_NAMES = {
 }
 
 DEFAULT_SOURCE_LANGUAGE = "en"
-CATALOG_NAMES = ("Localizable.xcstrings", "InfoPlist.xcstrings")
+CATALOG_NAMES = ("Localizable.xcstrings", "InfoPlist.xcstrings", "AppShortcuts.xcstrings")
 
 
 def iter_xcstrings(root: Path):
@@ -58,6 +58,26 @@ def normalize(doc: dict, *, mirror_source_from_key: bool = True) -> tuple[dict, 
             entry["localizations"] = localizations
             new_strings[key] = entry
             continue
+
+        if "stringSet" in source_loc:
+            raw_set = source_loc.get("stringSet")
+            if isinstance(raw_set, dict):
+                string_set = dict(raw_set)
+                values = string_set.get("values")
+                if (
+                    isinstance(values, list)
+                    and values
+                    and all(isinstance(v, str) and v for v in values)
+                    and string_set.get("state") != "translated"
+                ):
+                    string_set["state"] = "translated"
+                    source_loc["stringSet"] = string_set
+                    localizations[source_lang] = source_loc
+                    source_fixed += 1
+            entry["localizations"] = localizations
+            new_strings[key] = entry
+            continue
+
         string_unit = dict(source_loc.get("stringUnit") or {})
         current_value = string_unit.get("value")
         current_state = string_unit.get("state")
@@ -124,7 +144,10 @@ def main() -> int:
     any_changed = False
     files = list(iter_xcstrings(root))
     if not files:
-        print(f"[!] no Localizable.xcstrings or InfoPlist.xcstrings found under {root}")
+        print(
+            "[!] no Localizable.xcstrings, InfoPlist.xcstrings, or "
+            f"AppShortcuts.xcstrings found under {root}"
+        )
         return 0
 
     for path in files:

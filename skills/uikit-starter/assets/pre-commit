@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Adds or fixes the Swift file header (see .swiftformat) on staged Swift files.
+# Adds the Swift file header to newly added staged Swift files.
+# Existing files are left untouched so original author headers stay intact.
 # Only the fileHeader rule runs here; `mise format` does the rest.
 # Enable once per clone: `mise hooks` or `git config core.hooksPath .githooks`.
+
+project=__PROJECT_NAME__
+default_author=__DEFAULT_AUTHOR__
+header_timezone=__HEADER_TIMEZONE__
 
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
@@ -37,24 +42,70 @@ find_swiftformat() {
     return 1
 }
 
+trim() {
+    local value="$1"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    printf '%s' "$value"
+}
+
+resolve_author() {
+    local gh_user fallback_author git_name
+    gh_user="$(trim "$(git config --get user.github 2>/dev/null || true)")"
+    if [ -n "$gh_user" ]; then
+        case "$gh_user" in
+            @*) printf '%s\n' "$gh_user" ;;
+            *) printf '@%s\n' "$gh_user" ;;
+        esac
+        return 0
+    fi
+    fallback_author="$(trim "$default_author")"
+    if [ -n "$fallback_author" ]; then
+        printf '%s\n' "$fallback_author"
+        return 0
+    fi
+    git_name="$(trim "$(git config --get user.name 2>/dev/null || true)")"
+    if [ -n "$git_name" ]; then
+        printf '%s\n' "$git_name"
+        return 0
+    fi
+    return 1
+}
+
+has_file_header() {
+    local file="$1"
+    local base line1 line2
+    base="$(basename -- "$file")"
+    {
+        IFS= read -r line1 || line1=""
+        IFS= read -r line2 || line2=""
+    } < <(git --literal-pathspecs show ":$file")
+    line1="${line1%$'\r'}"
+    line2="${line2%$'\r'}"
+    [ "$line1" = "//" ] && [ "$line2" = "//  $base" ]
+}
+
 staged_swift=()
 while IFS= read -r -d '' file; do
+    case "$file" in
+        Vendor/*|.build/*|*/.build/*|.DerivedData/*)
+            continue
+            ;;
+    esac
     staged_swift+=("$file")
-done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
+done < <(git diff --cached --name-only --diff-filter=A -z -- '*.swift')
 
 if [ "${#staged_swift[@]}" -eq 0 ]; then
     exit 0
-fi
-
-if ! swiftformat_bin="$(find_swiftformat)"; then
-    echo "pre-commit: swiftformat not found (run 'mise install' or 'brew install swiftformat', or bypass with --no-verify)." >&2
-    exit 1
 fi
 
 clean_files=()
 clean_args=()
 partial_files=()
 for file in "${staged_swift[@]}"; do
+    if has_file_header "$file"; then
+        continue
+    fi
     if git --literal-pathspecs diff --quiet -- "$file"; then
         clean_files+=("$file")
         clean_args+=("./$file")
@@ -63,23 +114,32 @@ for file in "${staged_swift[@]}"; do
     fi
 done
 
-if [ "${#clean_files[@]}" -gt 0 ]; then
-    "$swiftformat_bin" --rules fileHeader --quiet "${clean_args[@]}"
-    git --literal-pathspecs add -- "${clean_files[@]}"
-fi
-
-failed_partial=()
 if [ "${#partial_files[@]}" -gt 0 ]; then
-    for file in "${partial_files[@]}"; do
-        if ! git show ":$file" | "$swiftformat_bin" stdin --stdinpath "./$file" --rules fileHeader --lint --quiet >/dev/null; then
-            failed_partial+=("$file")
-        fi
-    done
-fi
-
-if [ "${#failed_partial[@]}" -gt 0 ]; then
-    echo "pre-commit: staged Swift file(s) also have unstaged changes and are missing the required file header:" >&2
-    printf '  %s\n' "${failed_partial[@]}" >&2
-    echo "Run 'swiftformat --rules fileHeader ./<file>' and stage the header before committing." >&2
+    echo "pre-commit: newly added staged Swift file(s) also have unstaged changes and are missing a file header:" >&2
+    printf '  %s\n' "${partial_files[@]}" >&2
+    echo "Stage the full file or add the file header before committing." >&2
     exit 1
 fi
+
+if [ "${#clean_files[@]}" -eq 0 ]; then
+    exit 0
+fi
+
+if ! swiftformat_bin="$(find_swiftformat)"; then
+    echo "pre-commit: swiftformat not found (run 'mise install' or 'brew install swiftformat', or bypass with --no-verify)." >&2
+    exit 1
+fi
+
+if ! author="$(resolve_author)"; then
+    echo "pre-commit: unable to determine file header author. Set 'git config user.github <handle>' (or 'git config user.name <name>')." >&2
+    exit 1
+fi
+
+"$swiftformat_bin" \
+    --rules fileHeader \
+    --header "\n {file}\n $project\n\n Created by $author on {created}.\n" \
+    --date-format yyyy/MM/dd \
+    --timezone "$header_timezone" \
+    --quiet \
+    "${clean_args[@]}"
+git --literal-pathspecs add -- "${clean_files[@]}"

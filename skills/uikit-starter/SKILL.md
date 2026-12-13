@@ -18,9 +18,11 @@ Use these defaults without asking. Change one only when the user asks:
 | --- | --- | --- |
 | Display name | The repo name | `--display-name 趁鲜` |
 | Devices | iPhone only | `--ipad` adds iPad |
-| Mac Catalyst | Off | `--mac-catalyst` (also adds iPad, App Sandbox entitlements, and Hardened Runtime) |
+| Mac Catalyst | Off | `--mac-catalyst` (also adds iPad, App Sandbox entitlements, Hardened Runtime, and `APP_CATEGORY`) |
+| App Store category | `public.app-category.utilities` (with `--mac-catalyst`) | `--app-category public.app-category.productivity` (requires `--mac-catalyst`) |
 | Development team | Empty | `--development-team ABCDE12345` |
-| Swift file header | Off | `--author @Zach677` (adds `.swiftformat` header and `.githooks/pre-commit`) |
+| Swift file header | Off | `--author @Zach677` (adds `.githooks/pre-commit` for newly added Swift files; keeps `.swiftformat` author-free) |
+| Header time zone | `UTC` (with `--author`) | `--timezone Asia/Tokyo` (requires `--author`) |
 | GitHub repo | Private | `--visibility public`, or `--no-remote` for no GitHub repo |
 | Verification | `mise build` | `--verify test`, `check`, or `none` |
 | Parent directory | The user's working directory | `--parent-dir <path>` |

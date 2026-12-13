@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tooling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run script and generator tests
+        run: |
+          python3 -m unittest discover -s Tests/Scripts
+          python3 -m unittest discover -s skills/uikit-starter/tests
+
+  template:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Print Xcode and Simulator environment
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install mise
+        uses: jdx/mise-action@v5
+        with:
+          install: false
+          cache_save_post: true
+          persist_github_token: true
+
+      - name: Run root mise check
+        run: |
+          mise trust mise.toml
+          mise check
+
+      - name: Verify Mac Catalyst and Release builds
+        env:
+          CI_PARENT: ${{ runner.temp }}/ci-catalyst
+        run: |
+          mkdir -p "$CI_PARENT"
+          /usr/bin/python3 skills/uikit-starter/scripts/create_project.py \
+            --repo CatCheck \
+            --bundle-id org.example.CatCheck \
+            --template-dir template \
+            --parent-dir "$CI_PARENT" \
+            --mac-catalyst \
+            --author @ci \
+            --timezone UTC \
+            --no-remote \
+            --verify check
+          cd "$CI_PARENT/CatCheck"
+          CONFIGURATION=Release mise run build-catalyst
+          CONFIGURATION=Release mise run build-device
+
+      # Collects `.xcresult` from the Mac Catalyst step (root `mise check` cleans its own temp dir)
+      # plus any macOS crash logs from either step.
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-diagnostics
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/**/*.xcresult
+            ~/Library/Logs/DiagnosticReports/*.ips
+            ~/Library/Logs/DiagnosticReports/*.crash
