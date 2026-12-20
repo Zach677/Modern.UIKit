@@ -25,7 +25,9 @@
     {
       "name": "core-no-ui-frameworks",
       "include_globs": ["Packages/Core/Sources/**/*.swift"],
-      "forbid_patterns": ["^\\s*import\\s+(UIKit|SwiftUI|AppKit)\\b"],
+      "forbid_patterns": [
+        "(?:^|;)\\s*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\\([^)]*\\))?\\s+)*(?:(?:public|package|internal|fileprivate|private)\\s+)?import\\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\\s+)?(?:UIKit|SwiftUI|AppKit)\\b"
+      ],
       "reason": "Packages/Core must stay UI-free for fast macOS swift test and cross-platform reuse"
     }
   ],

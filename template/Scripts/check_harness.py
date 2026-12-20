@@ -50,7 +50,7 @@ BANNED_IGNORE_RE = re.compile(
 )
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-INLINE_CODE_OR_LINK_RE = re.compile(r"(`+).*?\1|!?\[([^\]]*)\]\(([^)\s]+)\)")
+INLINE_CODE_OR_LINK_RE = re.compile(r"(`+).*?\1|!?\[([^\]]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)")
 EXTERNAL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 RELOCATE_ADVICE = (
     "relocate details to a child AGENTS.md, README.md, or docs/, or raise "
@@ -483,7 +483,10 @@ def run_checks(
 
     for extra in docs_cfg.get("extra_checked_docs", []):
         if isinstance(extra, str) and extra not in checked_docs:
-            _check_markdown_doc(resolved_root, extra, None, docs_cfg, errors, warnings)
+            if not (resolved_root / extra).is_file():
+                errors.append(f"{extra}: configured in docs.extra_checked_docs but missing")
+            else:
+                _check_markdown_doc(resolved_root, extra, None, docs_cfg, errors, warnings)
             checked_docs.add(extra)
 
     # 2. Tracked source file ratchet + import_boundaries checks
@@ -514,22 +517,22 @@ def run_checks(
             continue
 
         lines = raw.decode("utf-8", errors="replace").splitlines()
+        if boundaries:
+            _check_import_boundaries(rel, lines, boundaries, errors)
+
         if has_generated_header(lines):
             continue
 
         line_count = len(lines)
         test_flag = is_test_file(rel)
 
-        if not rel.endswith("check_harness.py") and not rel.endswith("test_check_harness.py"):
+        if Path(rel).name not in ("check_harness.py", "test_check_harness.py"):
             for idx, line in enumerate(lines, start=1):
                 if BANNED_IGNORE_RE.search(line):
                     errors.append(
                         f"{rel}:{idx}: inline harness ignore marker is banned; "
                         "declare legacy caps explicitly in .harness-ratchet.json"
                     )
-
-        if boundaries:
-            _check_import_boundaries(rel, lines, boundaries, errors)
 
         if test_flag:
             scanned_test += 1

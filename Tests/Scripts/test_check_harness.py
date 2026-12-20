@@ -64,14 +64,21 @@ class TemplateCheckHarnessTests(unittest.TestCase):
         (root / "AGENTS.md").write_text("# Rules\n", encoding="utf-8")
         core_dir = root / "Packages" / "Core" / "Sources" / "Core"
         core_dir.mkdir(parents=True)
-        (core_dir / "Bad.swift").write_text("import UIKit\npublic struct Bad {}\n", encoding="utf-8")
+        (core_dir / "Bad.swift").write_text(
+            "// @generated\n@preconcurrency internal import UIKit\nlet x = 1; import class SwiftUI.Text\n",
+            encoding="utf-8",
+        )
         subprocess.run(["git", "init", "-q"], cwd=str(root), check=True)
         subprocess.run(["git", "add", "."], cwd=str(root), check=True)
 
         result = check_harness.run_checks(root)
         self.assertFalse(result["ok"])
         self.assertTrue(
-            any("core-no-ui-frameworks" in e and "Bad.swift:1" in e for e in result["errors"]),
+            any("core-no-ui-frameworks" in e and "Bad.swift:2" in e for e in result["errors"]),
+            result["errors"],
+        )
+        self.assertTrue(
+            any("core-no-ui-frameworks" in e and "Bad.swift:3" in e for e in result["errors"]),
             result["errors"],
         )
 
