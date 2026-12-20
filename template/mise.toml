@@ -80,13 +80,18 @@ SIMULATOR_ID="${SIMULATOR_ID:-$(./Scripts/simulator_udid.py)}"
 '''
 
 [tasks.check]
-description = "Run all checks before a commit: format, strings, tests, and the Mac Catalyst build when enabled"
+description = "Run all checks before a commit: format, strings, harness, tests, and the Mac Catalyst build when enabled"
 run = [
     { task = "format-lint" },
     { task = "validate-xcstrings" },
+    { task = "check-harness" },
     { task = "test" },
     { task = "build-catalyst-if-enabled" },
 ]
+
+[tasks.check-harness]
+description = "Check AGENTS.md/docs health and enforce monotonic source file-size ratchet"
+run = "/usr/bin/python3 ./Scripts/check_harness.py"
 
 [tasks.package-resolve]
 description = "Resolve SwiftPM packages and refresh OpenSourceLicenses.md (ALLOW_DIRTY=1 for a dirty tree)"

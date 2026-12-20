@@ -18,7 +18,8 @@
 - `Packages/Core/`: UI-free models and business logic. Do not import UIKit here. Put logic here when it can be tested without UIKit. `Core` intentionally stays `nonisolated` by default (no `MainActor` default isolation) while matching `App`'s Swift 6.2 upcoming features and treating warnings as errors. If you add more local packages, keep dependency versions aligned across each package's `Package.resolved` and the workspace.
 - `AppTests/`: hosted tests, one folder per feature, mirroring `App/`.
 - `Configuration/`: xcconfig files. Local overrides go in the untracked `Developer.xcconfig`, `DevelopmentDeveloper.xcconfig`, and `DeveloperRelease.xcconfig`.
-- `Scripts/`: build, simulator, license, and localization scripts. Expose new routine scripts through `mise.toml`.
+- `Scripts/`: build, simulator, license, localization, and harness check scripts. Expose new routine scripts through `mise.toml`.
+- `docs/`: architecture decisions index ([docs/decisions.md](docs/decisions.md), splitting into `docs/decisions/<domain>.md` as topics grow) and optional subsystem specs under `docs/specs/`.
 - `Licenses/<Package>/LICENSE`: manual license texts. They override the licenses found in package checkouts.
 
 Xcode uses file-system synchronized groups. Adding a file to a folder does not need a project file edit.
@@ -56,7 +57,8 @@ Always use `mise`. Do not call `xcodebuild` or `swift test` directly. Run `mise 
 
 | Task | Purpose |
 | --- | --- |
-| `mise check` | Run before each commit: `format-lint`, `validate-xcstrings`, `test`, and `build-catalyst` when Mac Catalyst is on |
+| `mise check` | Run before each commit: `format-lint`, `validate-xcstrings`, `check-harness`, `test`, and `build-catalyst` when Mac Catalyst is on |
+| `mise check-harness` | Check `AGENTS.md` byte budget, relative doc links, `docs/decisions.md`, and monotonic source file-size ratchet (`.harness-ratchet.json`) |
 | `mise build` | Build for iOS Simulator, and Mac Catalyst when enabled |
 | `mise build-catalyst` | Build for Mac Catalyst only |
 | `mise build-device` | Build for a generic iOS device |
@@ -86,4 +88,6 @@ Always use `mise`. Do not call `xcodebuild` or `swift test` directly. Run `mise 
 
 ## Keep Docs Current
 
-When the directory layout or a workflow changes, update this file in the same change. When a feature collects its second nontrivial convention, add it here as a rule. Record architectural decisions in `docs/DECISIONS.md` or `docs/decisions/`.
+- Treat `AGENTS.md` as a concise routing map (`<= 12 KB` soft / `<= 16 KB` hard, enforced by `mise check-harness`). Never list per-module type inventories or feature histories here.
+- Record durable architectural choices and open items in [docs/decisions.md](docs/decisions.md) (splitting into `docs/decisions/<domain>.md` once a topic grows), and put subsystem invariants in `docs/specs/`. Update current truth in place rather than appending historical patches.
+- Keep new source files cohesive and under the `.harness-ratchet.json` line budget (700 soft / 1000 hard). Never add inline bypass comments; register any legacy ceiling explicitly in `.harness-ratchet.json` with a reason.

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "docs": {
+    "agents_md_soft_bytes": 12288,
+    "agents_md_hard_bytes": 16384,
+    "max_line_soft_chars": 1200,
+    "max_line_hard_chars": 2500,
+    "decisions_path": "docs/decisions.md",
+    "require_decisions": true,
+    "check_relative_links": true,
+    "extra_checked_docs": []
+  },
+  "code": {
+    "soft_lines": 700,
+    "hard_lines": 1000,
+    "aggregate_prefix_soft_lines": 1500,
+    "test_files_hard_cap": false,
+    "tighten_threshold": 50,
+    "exclude_globs": []
+  },
+  "ratchet": {}
+}
