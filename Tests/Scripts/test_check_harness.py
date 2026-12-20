@@ -54,6 +54,27 @@ class TemplateCheckHarnessTests(unittest.TestCase):
         self.assertTrue(any("exceeds hard budget" in e for e in result["errors"]))
         self.assertTrue(any("exceeds ratchet ceiling 1000" in e for e in result["errors"]))
 
+    def test_template_boundary_forbids_uikit_in_core_package(self) -> None:
+        root = Path(tempfile.mkdtemp(prefix="modern-uikit-boundary-"))
+        self.addCleanup(shutil.rmtree, root)
+
+        shutil.copy(TEMPLATE_DIR / ".harness-ratchet.json", root / ".harness-ratchet.json")
+        (root / "docs").mkdir(parents=True)
+        (root / "docs" / "decisions.md").write_text("# Decisions\n", encoding="utf-8")
+        (root / "AGENTS.md").write_text("# Rules\n", encoding="utf-8")
+        core_dir = root / "Packages" / "Core" / "Sources" / "Core"
+        core_dir.mkdir(parents=True)
+        (core_dir / "Bad.swift").write_text("import UIKit\npublic struct Bad {}\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=str(root), check=True)
+        subprocess.run(["git", "add", "."], cwd=str(root), check=True)
+
+        result = check_harness.run_checks(root)
+        self.assertFalse(result["ok"])
+        self.assertTrue(
+            any("core-no-ui-frameworks" in e and "Bad.swift:1" in e for e in result["errors"]),
+            result["errors"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
