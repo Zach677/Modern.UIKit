@@ -6,7 +6,7 @@
 # Env:   CONFIGURATION                     Build configuration (default: Debug)
 #        SIGN=1                            Sign the build and let xcodebuild update provisioning
 #        COMPILATION_CACHE_ENABLE_CACHING  YES/NO to toggle Xcode CAS compilation cache (default: YES)
-#        COMPILATION_CACHE_CAS_PATH        Shared CAS directory (default: ~/Developer/.cache/CompilationCache.noindex when ~/Developer/.cache exists)
+#        COMPILATION_CACHE_CAS_PATH        Shared CAS directory (default: ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex)
 #        COMPILATION_CACHE_LIMIT_SIZE      CAS disk size cap, e.g. 10G (default: 10G)
 
 set -euo pipefail
@@ -22,7 +22,7 @@ if [[ ${#workspaces[@]} -ne 1 || ! -d ${workspaces[0]} ]]; then
 fi
 
 signing=(CODE_SIGNING_ALLOWED=NO)
-if [[ ${SIGN:-} == 1 ]]; then
+if [[ ${SIGN:-0} == 1 ]]; then
     signing=(-allowProvisioningUpdates)
 fi
 
@@ -32,20 +32,14 @@ cache_args=(
     COMPILER_INDEX_STORE_ENABLE=NO
     INDEX_ENABLE_DATA_STORE=NO
 )
-if [[ $configuration == Debug && ${SIGN:-0} != 1 && $destination != "generic/platform=iOS" ]]; then
+if [[ $configuration == Debug && ${SIGN:-0} != 1 && ( $destination == *"Simulator"* || $destination == *"macOS"* || $destination == id=* ) ]]; then
     # Generic simulator/Catalyst destinations and SwiftPM host macro targets build both arm64 and
     # x86_64 even with ONLY_ACTIVE_ARCH=YES. Pin Debug unsigned local builds to the host architecture
     # so `build` and `test` share the exact same single-arch build graph and CAS entries.
     cache_args+=("ARCHS=$(uname -m)")
 fi
 if [[ ${COMPILATION_CACHE_ENABLE_CACHING:-YES} == YES ]]; then
-    if [[ -n ${COMPILATION_CACHE_CAS_PATH:-} ]]; then
-        cas_path=$COMPILATION_CACHE_CAS_PATH
-    elif [[ -d "$HOME/Developer/.cache" ]]; then
-        cas_path="$HOME/Developer/.cache/CompilationCache.noindex"
-    else
-        cas_path="$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"
-    fi
+    cas_path=${COMPILATION_CACHE_CAS_PATH:-$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex}
     mkdir -p "$cas_path"
     # Map SDK/toolchain and .DerivedData (SwiftPM checkouts + build dirs) for cross-worktree CAS hits.
     # Leave PROJECT_DIR unmapped so #filePath-based tests resolve real checkout paths on disk.
@@ -57,8 +51,8 @@ if [[ ${COMPILATION_CACHE_ENABLE_CACHING:-YES} == YES ]]; then
         SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=NO
         CLANG_ENABLE_PREFIX_MAPPING=YES
         CLANG_ENABLE_PROJECT_PREFIX_MAPPING=NO
-        "SWIFT_OTHER_PREFIX_MAPPINGS=$repo_root/.DerivedData=/^dd"
-        "CLANG_OTHER_PREFIX_MAPPINGS=$repo_root/.DerivedData=/^dd"
+        "SWIFT_OTHER_PREFIX_MAPPINGS=\"$repo_root/.DerivedData=/^dd\""
+        "CLANG_OTHER_PREFIX_MAPPINGS=\"$repo_root/.DerivedData=/^dd\""
     )
 else
     cache_args+=(COMPILATION_CACHE_ENABLE_CACHING=NO)
@@ -68,7 +62,7 @@ log=$(mktemp "${TMPDIR:-/tmp}/xcodebuild.XXXXXX")
 trap 'rm -f "$log"' EXIT
 
 beautify() {
-    if ! command -v xcbeautify >/dev/null; then
+    if ! command -v xcbeautify >/dev/null || ! xcbeautify --version </dev/null >/dev/null 2>&1; then
         cat
     elif [[ -t 1 ]]; then
         xcbeautify --disable-logging

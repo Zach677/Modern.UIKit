@@ -24,20 +24,19 @@ The Modern.UIKit project has strict rules for AI usage:
 
 - **Bad AI contributions will be closed.** A contribution that is clearly
   AI output without human review (slop) will be closed without a detailed
-  review. We love to help junior developers learn and grow, but
-  if you're interested in that then don't use AI, and we'll help you.
+  review. I love to help junior developers learn and grow, but
+  if you're interested in that then don't use AI, and I'll help you.
   I'm sorry that bad AI drivers have ruined this for you.
 
-These rules apply only to outside contributions to Modern.UIKit. Maintainers
-are exempt from these rules and may use AI tools at their discretion;
-they've proven themselves trustworthy to apply good judgment.
+These rules apply only to outside contributions to Modern.UIKit. As the
+maintainer, I may use AI tools at my discretion.
 
 ## There are Humans Here
 
-Please remember that Modern.UIKit is maintained by humans.
+Please remember that Modern.UIKit is maintained by a human.
 
-Every issue and pull request is read and reviewed by
-humans (and sometimes machines, too). It is a boundary point at which
+Every issue and pull request is read and reviewed by a
+human (and sometimes machines, too). It is a boundary point at which
 people interact with each other and the work done. It is rude and
 disrespectful to approach this boundary with low-effort, unqualified
 work, since it puts the burden of validation on the maintainer.
@@ -45,16 +44,16 @@ work, since it puts the burden of validation on the maintainer.
 In a perfect world, AI would produce high-quality, accurate work
 every time. But today, that reality depends on the driver of the AI.
 And today, most drivers of AI are just not good enough. So, until either
-the people get better, the AI gets better, or both, we have to have
-strict rules to protect maintainers.
+the people get better, the AI gets better, or both, I have to keep
+strict rules to protect maintainer time.
 
 ## AI is Welcome Here
 
-Modern.UIKit is written with plenty of AI assistance, and many maintainers
-embrace AI tools as a productive tool in their workflow. As a project, we
+Modern.UIKit is written with plenty of AI assistance, and I
+embrace AI tools as a productive part of my workflow. I
 welcome AI as a tool!
 
-**Our reason for the strict AI policy is not due to an anti-AI stance**, but
+**My reason for the strict AI policy is not due to an anti-AI stance**, but
 instead due to the number of highly unqualified people using AI. It's the
 people, not the tools, that are the problem.
 

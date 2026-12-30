@@ -9,19 +9,19 @@ description: Create a new programmatic UIKit iOS 26 app repository from the Mode
 
 Ask only for these. Ask both in one message:
 
-- `--repo`: GitHub repository name, for example `Mottai`.
-- `--bundle-id`: for example `org.zaxh.Mottai`.
+- `--repo`: GitHub repository name, for example `MyApp`.
+- `--bundle-id`: for example `com.example.MyApp`.
 
 Use these defaults without asking. Change one only when the user asks:
 
 | Option | Default | Change |
 | --- | --- | --- |
-| Display name | The repo name | `--display-name 趁鲜` |
+| Display name | The repo name | `--display-name "My App"` |
 | Devices | iPhone only | `--ipad` adds iPad |
 | Mac Catalyst | Off | `--mac-catalyst` (also adds iPad, App Sandbox entitlements, Hardened Runtime, and `APP_CATEGORY`) |
 | App Store category | `public.app-category.utilities` (with `--mac-catalyst`) | `--app-category public.app-category.productivity` (requires `--mac-catalyst`) |
 | Development team | Empty | `--development-team ABCDE12345` |
-| Swift file header | Off | `--author @Zach677` (adds `.githooks/pre-commit` for newly added Swift files; keeps `.swiftformat` author-free) |
+| Swift file header | Off | `--author @yourhandle` (adds `.githooks/pre-commit` for newly added Swift files; keeps `.swiftformat` author-free) |
 | Header time zone | `UTC` (with `--author`) | `--timezone Asia/Tokyo` (requires `--author`) |
 | GitHub repo | Private | `--visibility public`, or `--no-remote` for no GitHub repo |
 | Verification | `mise build` | `--verify test`, `check`, or `none` |
@@ -37,7 +37,7 @@ If this skill is installed, the script clones the template from GitHub:
 
 ```bash
 python3 <skill-dir>/scripts/create_project.py \
-    --repo Mottai --bundle-id org.zaxh.Mottai --parent-dir <parent-dir>
+    --repo MyApp --bundle-id com.example.MyApp --parent-dir <parent-dir>
 ```
 
 If you have only the repository URL, clone it to a temporary directory, read this file there, and run the script from that clone with its local template:
@@ -45,7 +45,7 @@ If you have only the repository URL, clone it to a temporary directory, read thi
 ```bash
 git clone --depth 1 https://github.com/Zach677/Modern.UIKit.git <tmp>/Modern.UIKit
 python3 <tmp>/Modern.UIKit/skills/uikit-starter/scripts/create_project.py \
-    --repo Mottai --bundle-id org.zaxh.Mottai \
+    --repo MyApp --bundle-id com.example.MyApp \
     --template-dir <tmp>/Modern.UIKit/template --parent-dir <parent-dir>
 ```
 

@@ -32,17 +32,53 @@ def run(command: list[str], cwd: Path | None = None) -> None:
         raise SystemExit(result.returncode)
 
 
+FALLBACK_IGNORED_DIRS = frozenset({".git", ".build", ".DerivedData", ".swiftpm", "xcuserdata", "__pycache__"})
+FALLBACK_IGNORED_FILES = frozenset({".DS_Store"})
+FALLBACK_IGNORED_RELPATHS = frozenset(
+    {
+        "Configuration/Developer.xcconfig",
+        "Configuration/DevelopmentDeveloper.xcconfig",
+        "Configuration/DeveloperRelease.xcconfig",
+    }
+)
+
+
 def template_files(template_dir: Path) -> list[str]:
-    """Tracked and untracked-but-not-ignored files, so build output and local overrides stay out."""
-    output = subprocess.run(
+    """Tracked and untracked-but-not-ignored files, falling back to a filtered walk outside git."""
+    listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=template_dir,
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
-    ).stdout
-    # A tracked file that was deleted in the working tree is still listed.
-    return sorted({name for name in output.split("\0") if name and os.path.lexists(template_dir / name)})
+    )
+    if listed.returncode == 0:
+        # A tracked file that was deleted in the working tree is still listed.
+        return sorted({name for name in listed.stdout.split("\0") if name and os.path.lexists(template_dir / name)})
+
+    files: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(template_dir, followlinks=False):
+        rel_dir = Path(dirpath).relative_to(template_dir)
+        kept_dirs: list[str] = []
+        for dirname in sorted(dirnames):
+            if dirname in FALLBACK_IGNORED_DIRS or dirname.endswith(".xcresult"):
+                continue
+            entry = Path(dirpath) / dirname
+            if entry.is_symlink():
+                rel = (rel_dir / dirname).as_posix()
+                if rel not in FALLBACK_IGNORED_RELPATHS:
+                    files.append(rel)
+            else:
+                kept_dirs.append(dirname)
+        dirnames[:] = kept_dirs
+        for filename in filenames:
+            if filename in FALLBACK_IGNORED_FILES or filename.endswith(".xcresult"):
+                continue
+            rel = (rel_dir / filename).as_posix()
+            if rel in FALLBACK_IGNORED_RELPATHS:
+                continue
+            files.append(rel)
+    return sorted(set(files))
 
 
 def copy_template(template_dir: Path, repo_root: Path) -> None:
@@ -63,6 +99,32 @@ def set_xcconfig_value(path: Path, key: str, value: str) -> None:
     if not pattern.search(text):
         raise SystemExit(f"{key} not found in {path}")
     path.write_text(pattern.sub(lambda _: f"{key} = {value}".rstrip(), text, count=1), encoding="utf-8")
+
+
+def validate_repo_name(repo_spec: str) -> str:
+    repo_name = repo_spec.strip("/").split("/")[-1]
+    if not repo_name or repo_name in {".", ".."} or any(ch in repo_name for ch in ("\n", "\r", "\0", "\\")):
+        raise SystemExit(f"Invalid repository name: {repo_spec!r}")
+    return repo_name
+
+
+def validate_display_name(display_name: str) -> str:
+    if not display_name.strip() or any(ch in display_name for ch in ("\n", "\r")):
+        raise SystemExit(f"Invalid --display-name value: {display_name!r}")
+    return display_name.strip()
+
+
+def validate_bundle_id(bundle_id: str) -> str:
+    stripped = bundle_id.strip()
+    if not stripped or any(ch.isspace() for ch in stripped):
+        raise SystemExit(f"Invalid --bundle-id value: {bundle_id!r}")
+    return stripped
+
+
+def validate_development_team(team: str) -> str:
+    if any(ch in team for ch in ("\n", "\r")):
+        raise SystemExit(f"Invalid --development-team value: {team!r}")
+    return team.strip()
 
 
 def validate_app_category(app_category: str) -> str:
@@ -188,6 +250,11 @@ def configure(
     author: str = "",
     timezone: str = DEFAULT_TIMEZONE,
 ) -> None:
+    workspace_name = validate_repo_name(workspace_name)
+    display_name = validate_display_name(display_name)
+    bundle_id = validate_bundle_id(bundle_id)
+    team = validate_development_team(team)
+
     base = repo_root / "Configuration" / "Base.xcconfig"
     set_xcconfig_value(base, "APP_DISPLAY_NAME", display_name)
     set_xcconfig_value(base, "APP_BUNDLE_IDENTIFIER", bundle_id)
@@ -224,7 +291,7 @@ def configure(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", required=True, help="GitHub repository name, for example Mottai")
+    parser.add_argument("--repo", required=True, help="GitHub repository name, for example MyApp")
     parser.add_argument("--display-name", help="Home screen name; defaults to the repo name")
     parser.add_argument("--bundle-id", required=True)
     parser.add_argument("--development-team", default="")
@@ -245,7 +312,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--author",
         default=None,
-        help="Default author name for the Swift file header pre-commit hook (for example @Zach677); omitted by default",
+        help="Default author name for the Swift file header pre-commit hook (for example @yourhandle); omitted by default",
     )
     parser.add_argument(
         "--timezone",
@@ -267,9 +334,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     repo_spec = args.repo.strip("/")
-    repo_name = repo_spec.split("/")[-1]
-    if not repo_name:
-        raise SystemExit(f"Invalid repository name: {args.repo!r}")
+    repo_name = validate_repo_name(args.repo)
+    display_name = validate_display_name(args.display_name if args.display_name is not None else repo_name)
+    bundle_id = validate_bundle_id(args.bundle_id)
+    team = validate_development_team(args.development_team)
 
     if args.app_category is not None:
         if not args.mac_catalyst:
@@ -315,9 +383,9 @@ def main() -> int:
     configure(
         repo_root,
         workspace_name=repo_name,
-        display_name=args.display_name or repo_name,
-        bundle_id=args.bundle_id,
-        team=args.development_team.strip(),
+        display_name=display_name,
+        bundle_id=bundle_id,
+        team=team,
         ipad=args.ipad,
         mac_catalyst=args.mac_catalyst,
         app_category=app_category,

@@ -18,6 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          # Match macOS /usr/bin/python3 from Xcode Command Line Tools.
+          python-version: "3.9"
       - name: Run script and generator tests
         run: |
           python3 -m unittest discover -s Tests/Scripts

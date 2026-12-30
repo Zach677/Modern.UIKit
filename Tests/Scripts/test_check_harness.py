@@ -22,6 +22,7 @@ class TemplateCheckHarnessTests(unittest.TestCase):
     def test_template_directory_passes_harness(self) -> None:
         result = check_harness.run_checks(TEMPLATE_DIR, use_git=False)
         self.assertTrue(result["ok"], result["errors"])
+        self.assertEqual(result["warnings"], [])
 
     def test_rejects_oversized_agents_md_and_ratchet_growth(self) -> None:
         root = Path(tempfile.mkdtemp(prefix="modern-uikit-harness-"))

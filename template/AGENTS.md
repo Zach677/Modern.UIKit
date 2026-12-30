@@ -58,7 +58,7 @@ Always use `mise`. Do not call `xcodebuild` or `swift test` directly. Run `mise 
 | Task | Purpose |
 | --- | --- |
 | `mise check` | Run before each commit: `format-lint`, `validate-xcstrings`, `check-harness`, `test`, and `build-catalyst` when Mac Catalyst is on |
-| `mise check-harness` | Check `AGENTS.md` byte budget, relative doc links, `docs/decisions.md`, and monotonic source file-size ratchet (`.harness-ratchet.json`) |
+| `mise check-harness` | Check `AGENTS.md` byte budget, relative doc links, `docs/decisions.md`, UI-free `Packages/Core` import boundary, and monotonic source file-size ratchet (`.harness-ratchet.json`) |
 | `mise build` | Build for iOS Simulator, and Mac Catalyst when enabled |
 | `mise build-catalyst` | Build for Mac Catalyst only |
 | `mise build-device` | Build for a generic iOS device |
@@ -72,6 +72,7 @@ Always use `mise`. Do not call `xcodebuild` or `swift test` directly. Run `mise 
 
 - Run one `mise` task at a time. Parallel agents share `.DerivedData` and `.build`.
 - `run_xcodebuild.sh` fails on the exit code, compiler errors, compiler and build warnings, and xcodebuild failure summaries.
+- `run_xcodebuild.sh` disables CLI index generation, pins unsigned Debug simulator and Catalyst builds to the host architecture, and enables Xcode's shared compilation cache (CAS) with `.DerivedData` prefix mapping (leaving `PROJECT_DIR` unmapped for `#filePath` tests). Override with `COMPILATION_CACHE_ENABLE_CACHING=NO`, `COMPILATION_CACHE_CAS_PATH=<dir>` (default: `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`), or `COMPILATION_CACHE_LIMIT_SIZE=<size>` (default: `10G`).
 - `run_xcodebuild.sh` passes `-skipMacroValidation`, so packages with Swift macros build on the command line. In Xcode, select **Trust & Enable** the first time you build such a package.
 - Override defaults with environment variables: `CONFIGURATION=Release mise build`, `SIMULATOR_ID=<udid> mise test`, `ALLOW_DIRTY=1 mise package-resolve`.
 - Builds do not sign by default. `SIGN=1 mise build-device` signs with the team in `Base.xcconfig` and lets xcodebuild update provisioning profiles.

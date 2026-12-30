@@ -19,7 +19,7 @@
     "aggregate_prefix_soft_lines": 1500,
     "test_files_hard_cap": false,
     "tighten_threshold": 50,
-    "exclude_globs": []
+    "exclude_globs": ["Scripts/**"]
   },
   "import_boundaries": [
     {

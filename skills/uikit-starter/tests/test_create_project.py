@@ -189,6 +189,37 @@ class ConfigureTests(unittest.TestCase):
         self.assertTrue((self.root / "CLAUDE.md").is_symlink())
         self.assertTrue((self.root / "App" / "Resources" / "PrivacyInfo.xcprivacy").is_file())
 
+    def test_copy_template_falls_back_when_template_dir_is_outside_git(self) -> None:
+        source_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, source_root)
+        plain_template = source_root / "template"
+        create_project.copy_template(TEMPLATE_DIR, plain_template)
+        # Drop ignored build output and local signing overrides into the plain directory.
+        for ignored in (
+            ".DerivedData/Build/App.o",
+            ".build/debug/Core.o",
+            "Packages/Core/.build/debug/Core.o",
+            "Run.xcresult/Info.plist",
+            "Configuration/Developer.xcconfig",
+            "Scripts/__pycache__/validate.pyc",
+            ".DS_Store",
+        ):
+            path = plain_template / ignored
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("ignored\n", encoding="utf-8")
+
+        dest = source_root / "Generated"
+        create_project.copy_template(plain_template, dest)
+
+        expected = set(create_project.template_files(TEMPLATE_DIR))
+        actual = {
+            path.relative_to(dest).as_posix()
+            for path in dest.rglob("*")
+            if path.is_symlink() or path.is_file()
+        }
+        self.assertEqual(actual, expected)
+        self.assertTrue((dest / "CLAUDE.md").is_symlink())
+
     def test_generated_mise_runs_standalone_checks(self) -> None:
         create_project.configure(self.root, "Mottai", "Mottai", "org.zaxh.Mottai", "")
 
@@ -306,6 +337,64 @@ class PrerequisiteTests(unittest.TestCase):
             with self.subTest(author=bad_author):
                 message = self.run_main("--author", bad_author, "--no-remote", "--verify", "none")
                 self.assertIn("Invalid --author value", message)
+
+    def test_invalid_identity_values_stop_before_creating_destination(self) -> None:
+        for bad_display_name in ("", "   ", "My\nApp", "My\rApp"):
+            with self.subTest(display_name=bad_display_name):
+                message = self.run_main("--display-name", bad_display_name, "--no-remote", "--verify", "none")
+                self.assertIn("Invalid --display-name value", message)
+
+        for bad_team in ("TEAM\nINJECT=1", "TEAM\rX"):
+            with self.subTest(team=bad_team):
+                message = self.run_main("--development-team", bad_team, "--no-remote", "--verify", "none")
+                self.assertIn("Invalid --development-team value", message)
+
+        for bad_bundle in ("", "   ", "com.example.My App", "com.example.MyApp\nFOO=1"):
+            with self.subTest(bundle_id=bad_bundle):
+                parent = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, parent)
+                argv = [
+                    "create_project.py",
+                    "--repo",
+                    "MyApp",
+                    "--bundle-id",
+                    bad_bundle,
+                    "--template-dir",
+                    str(TEMPLATE_DIR),
+                    "--parent-dir",
+                    str(parent),
+                    "--no-remote",
+                    "--verify",
+                    "none",
+                ]
+                with mock.patch.object(sys, "argv", argv):
+                    with self.assertRaises(SystemExit) as raised:
+                        create_project.main()
+                self.assertIn("Invalid --bundle-id value", str(raised.exception.code))
+                self.assertFalse((parent / "MyApp").exists())
+
+        for bad_repo in ("..", "org/..", "My\nApp"):
+            with self.subTest(repo=bad_repo):
+                parent = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, parent)
+                argv = [
+                    "create_project.py",
+                    "--repo",
+                    bad_repo,
+                    "--bundle-id",
+                    "com.example.MyApp",
+                    "--template-dir",
+                    str(TEMPLATE_DIR),
+                    "--parent-dir",
+                    str(parent),
+                    "--no-remote",
+                    "--verify",
+                    "none",
+                ]
+                with mock.patch.object(sys, "argv", argv):
+                    with self.assertRaises(SystemExit) as raised:
+                        create_project.main()
+                self.assertIn("Invalid repository name", str(raised.exception.code))
 
 
 class PreCommitHookTests(unittest.TestCase):

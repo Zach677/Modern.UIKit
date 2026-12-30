@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import re
 import shutil
@@ -42,36 +44,60 @@ class SigningTests(unittest.TestCase):
         sign: str = "",
         destination: str = "generic/platform=iOS",
         extra_env: dict[str, str] | None = None,
-    ) -> tuple[list[str], Path]:
+        workspace_subdir: str | None = None,
+    ) -> tuple[list[str], Path, Path]:
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
-        (root / "App.xcworkspace").mkdir()
+        workdir = root / workspace_subdir if workspace_subdir else root
+        workdir.mkdir(parents=True, exist_ok=True)
+        (workdir / "App.xcworkspace").mkdir()
+        fake_home = root / "home"
+        fake_home.mkdir()
         # A fake xcodebuild on PATH records the arguments that the script passes.
         fake = root / "bin" / "xcodebuild"
         fake.parent.mkdir()
         fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGS_FILE"\n')
         fake.chmod(0o755)
         args_file = root / "args"
-        env = {**os.environ, "PATH": f"{fake.parent}:{os.environ['PATH']}", "ARGS_FILE": str(args_file), "SIGN": sign}
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in {
+                "COMPILATION_CACHE_CAS_PATH",
+                "COMPILATION_CACHE_ENABLE_CACHING",
+                "COMPILATION_CACHE_LIMIT_SIZE",
+                "CONFIGURATION",
+                "SIGN",
+            }
+        }
+        env.update(
+            {
+                "HOME": str(fake_home),
+                "PATH": f"{fake.parent}:{os.environ['PATH']}",
+                "ARGS_FILE": str(args_file),
+                "SIGN": sign,
+            }
+        )
         if extra_env:
             env.update(extra_env)
-        subprocess.run([SCRIPT, "build", destination], cwd=root, env=env, check=True, capture_output=True)
-        return args_file.read_text().splitlines(), root.resolve()
+        subprocess.run([SCRIPT, "build", destination], cwd=workdir, env=env, check=True, capture_output=True)
+        return args_file.read_text().splitlines(), workdir.resolve(), fake_home
 
     def test_disables_signing_by_default(self) -> None:
-        args, _ = self.xcodebuild_args()
+        args, _, _ = self.xcodebuild_args()
         self.assertIn("CODE_SIGNING_ALLOWED=NO", args)
         self.assertNotIn("-allowProvisioningUpdates", args)
 
     def test_sign_allows_signing_and_provisioning_updates(self) -> None:
-        args, _ = self.xcodebuild_args(sign="1")
+        args, _, _ = self.xcodebuild_args(sign="1")
         self.assertIn("-allowProvisioningUpdates", args)
         self.assertNotIn("CODE_SIGNING_ALLOWED=NO", args)
 
     def test_enables_cas_and_derived_data_prefix_mapping_by_default(self) -> None:
         cas_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, cas_dir)
-        args, real_root = self.xcodebuild_args(
+        args, real_root, _ = self.xcodebuild_args(
             destination="generic/platform=iOS Simulator",
             extra_env={"COMPILATION_CACHE_CAS_PATH": str(cas_dir)},
         )
@@ -82,39 +108,121 @@ class SigningTests(unittest.TestCase):
         self.assertIn("COMPILATION_CACHE_LIMIT_SIZE=10G", args)
         self.assertIn("SWIFT_ENABLE_PREFIX_MAPPING=YES", args)
         self.assertIn("SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=NO", args)
-        self.assertIn(f"SWIFT_OTHER_PREFIX_MAPPINGS={real_root}/.DerivedData=/^dd", args)
-        self.assertIn(f"CLANG_OTHER_PREFIX_MAPPINGS={real_root}/.DerivedData=/^dd", args)
+        self.assertIn(f'SWIFT_OTHER_PREFIX_MAPPINGS="{real_root}/.DerivedData=/^dd"', args)
+        self.assertIn(f'CLANG_OTHER_PREFIX_MAPPINGS="{real_root}/.DerivedData=/^dd"', args)
         self.assertIn(f"ARCHS={os.uname().machine}", args)
 
+    def test_default_cas_path_uses_xcode_derived_data_location(self) -> None:
+        args, _, fake_home = self.xcodebuild_args(destination="generic/platform=iOS Simulator")
+        expected = fake_home / "Library" / "Developer" / "Xcode" / "DerivedData" / "CompilationCache.noindex"
+        self.assertIn(f"COMPILATION_CACHE_CAS_PATH={expected}", args)
+        self.assertTrue(expected.is_dir())
+
+    def test_default_cas_path_ignores_unconfigured_developer_cache_dir(self) -> None:
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "App.xcworkspace").mkdir()
+        fake_home = root / "home"
+        (fake_home / "Developer" / ".cache").mkdir(parents=True)
+        fake = root / "bin" / "xcodebuild"
+        fake.parent.mkdir()
+        fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGS_FILE"\n')
+        fake.chmod(0o755)
+        args_file = root / "args"
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in {"COMPILATION_CACHE_CAS_PATH", "COMPILATION_CACHE_ENABLE_CACHING", "COMPILATION_CACHE_LIMIT_SIZE"}
+        }
+        env.update({"HOME": str(fake_home), "PATH": f"{fake.parent}:{os.environ['PATH']}", "ARGS_FILE": str(args_file)})
+        subprocess.run([SCRIPT, "build", "generic/platform=iOS Simulator"], cwd=root, env=env, check=True, capture_output=True)
+        args = args_file.read_text().splitlines()
+        expected = fake_home / "Library" / "Developer" / "Xcode" / "DerivedData" / "CompilationCache.noindex"
+        self.assertIn(f"COMPILATION_CACHE_CAS_PATH={expected}", args)
+
+    def test_quotes_prefix_mappings_when_workspace_path_contains_spaces(self) -> None:
+        args, real_root, _ = self.xcodebuild_args(
+            destination="generic/platform=iOS Simulator",
+            workspace_subdir="space test",
+        )
+        self.assertIn(f'SWIFT_OTHER_PREFIX_MAPPINGS="{real_root}/.DerivedData=/^dd"', args)
+        self.assertIn(f'CLANG_OTHER_PREFIX_MAPPINGS="{real_root}/.DerivedData=/^dd"', args)
+
     def test_disabling_cas_skips_prefix_mapping(self) -> None:
-        args, _ = self.xcodebuild_args(extra_env={"COMPILATION_CACHE_ENABLE_CACHING": "NO"})
+        args, _, _ = self.xcodebuild_args(extra_env={"COMPILATION_CACHE_ENABLE_CACHING": "NO"})
         self.assertIn("COMPILATION_CACHE_ENABLE_CACHING=NO", args)
         self.assertNotIn("SWIFT_ENABLE_PREFIX_MAPPING=YES", args)
         self.assertNotIn(f"ARCHS={os.uname().machine}", args)
 
+    def test_pins_archs_only_for_unsigned_debug_simulator_and_macos_destinations(self) -> None:
+        host_arch = f"ARCHS={os.uname().machine}"
+        for destination in (
+            "generic/platform=iOS Simulator",
+            "generic/platform=macOS,variant=Mac Catalyst",
+            "platform=macOS",
+            "id=12345678-1234-1234-1234-1234567890AB",
+        ):
+            with self.subTest(pinned=destination):
+                args, _, _ = self.xcodebuild_args(destination=destination)
+                self.assertIn(host_arch, args)
+
+        for destination in (
+            "generic/platform=iOS",
+            "platform=iOS,id=00008110-0011223344556677",
+        ):
+            with self.subTest(unpinned=destination):
+                args, _, _ = self.xcodebuild_args(destination=destination)
+                self.assertNotIn(host_arch, args)
+
     def test_release_and_signed_builds_do_not_override_archs(self) -> None:
-        release_args, _ = self.xcodebuild_args(
+        release_args, _, _ = self.xcodebuild_args(
             destination="generic/platform=iOS Simulator",
             extra_env={"CONFIGURATION": "Release"},
         )
-        signed_args, _ = self.xcodebuild_args(sign="1", destination="generic/platform=iOS Simulator")
+        signed_args, _, _ = self.xcodebuild_args(sign="1", destination="generic/platform=iOS Simulator")
         self.assertNotIn(f"ARCHS={os.uname().machine}", release_args)
         self.assertNotIn(f"ARCHS={os.uname().machine}", signed_args)
 
 
 class WarningTests(unittest.TestCase):
-    def run_script(self, output: str) -> subprocess.CompletedProcess:
+    def run_script(self, output: str, extra_bin: dict[str, str] | None = None) -> subprocess.CompletedProcess:
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         (root / "App.xcworkspace").mkdir()
+        fake_home = root / "home"
+        fake_home.mkdir()
         # A fake xcodebuild on PATH prints the log and exits 0.
         (root / "output").write_text(output)
         fake = root / "bin" / "xcodebuild"
         fake.parent.mkdir()
         fake.write_text(f'#!/bin/sh\ncat "{root / "output"}"\n')
         fake.chmod(0o755)
-        env = {**os.environ, "PATH": f"{fake.parent}:{os.environ['PATH']}"}
+        for name, body in (extra_bin or {}).items():
+            tool = root / "bin" / name
+            tool.write_text(body)
+            tool.chmod(0o755)
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in {
+                "COMPILATION_CACHE_CAS_PATH",
+                "COMPILATION_CACHE_ENABLE_CACHING",
+                "COMPILATION_CACHE_LIMIT_SIZE",
+                "CONFIGURATION",
+                "SIGN",
+            }
+        }
+        env.update({"HOME": str(fake_home), "PATH": f"{fake.parent}:{os.environ['PATH']}"})
         return subprocess.run([SCRIPT, "build", "generic/platform=iOS"], cwd=root, env=env, capture_output=True, text=True)
+
+    def test_broken_xcbeautify_shim_falls_back_to_raw_output(self) -> None:
+        result = self.run_script(
+            "** BUILD SUCCEEDED **\n",
+            extra_bin={"xcbeautify": '#!/bin/sh\necho "shim error" >&2\nexit 1\n'},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("** BUILD SUCCEEDED **", result.stdout)
 
     def test_warnings_fail_the_run(self) -> None:
         for line in (
