@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   tooling:
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 has prebuilt Python 3.9 binaries for actions/setup-python.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
